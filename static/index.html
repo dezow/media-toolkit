@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediaKit</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #111;
+    --surface: #1a1a1a;
+    --surface2: #222;
+    --border: #333;
+    --accent: #7c5cbf;
+    --accent2: #9b7de0;
+    --text: #e0e0e0;
+    --muted: #888;
+    --success: #4caf7d;
+    --error: #e05c5c;
+    --radius: 8px;
+  }
+
+  body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; font-size: 14px; min-height: 100vh; }
+
+  /* ── Header ── */
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 18px; font-weight: 700; color: var(--accent2); letter-spacing: 1px; }
+  nav { display: flex; gap: 4px; margin-left: 16px; }
+  nav button { background: none; border: none; color: var(--muted); font-size: 14px; padding: 6px 18px; border-radius: 6px; cursor: pointer; transition: all .15s; }
+  nav button.active { background: var(--accent); color: #fff; }
+  nav button:hover:not(.active) { background: var(--surface2); color: var(--text); }
+
+  /* ── Layout ── */
+  .tab { display: none; height: calc(100vh - 57px); }
+  .tab.active { display: flex; }
+  .panel-left { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; border-right: 1px solid var(--border); min-width: 0; overflow: auto; }
+  .panel-right { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; padding: 20px; gap: 14px; overflow-y: auto; }
+
+  /* ── Drop zone ── */
+  .drop-zone { border: 2px dashed var(--border); border-radius: 12px; padding: 48px 32px; text-align: center; cursor: pointer; transition: all .2s; color: var(--muted); width: 100%; max-width: 560px; }
+  .drop-zone:hover, .drop-zone.drag { border-color: var(--accent); color: var(--accent2); }
+  .drop-zone svg { width: 48px; height: 48px; margin-bottom: 12px; opacity: .5; }
+  .drop-zone p { font-size: 15px; }
+  .drop-zone small { font-size: 12px; margin-top: 6px; display: block; }
+
+  /* ── Controls ── */
+  .section { display: flex; flex-direction: column; gap: 8px; }
+  .section label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .section-title { font-size: 11px; color: var(--accent2); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  input[type=number], input[type=text], select { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); padding: 7px 10px; font-size: 13px; outline: none; }
+  input[type=number]:focus, input[type=text]:focus, select:focus { border-color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .lock-btn { width: 32px !important; flex: none; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .lock-btn.on { color: var(--accent2); border-color: var(--accent); }
+
+  /* Buttons */
+  .btn { border: none; border-radius: var(--radius); padding: 9px 18px; font-size: 13px; cursor: pointer; font-weight: 600; transition: all .15s; width: 100%; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent2); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-group { display: flex; gap: 6px; }
+  .btn-group .btn { flex: 1; padding: 7px 8px; }
+  .btn-sm { font-size: 12px; padding: 6px 12px; }
+
+  /* ── Progress ── */
+  .progress-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; display: none; }
+  .progress-bar.visible { display: block; }
+  .progress-bar-fill { height: 100%; background: var(--accent); width: 0%; transition: width .3s; border-radius: 2px; animation: indeterminate 1.5s infinite; }
+  @keyframes indeterminate { 0% { margin-left: -30%; width: 30%; } 100% { margin-left: 100%; width: 30%; } }
+
+  /* ── Toast ── */
+  #toast { position: fixed; bottom: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 18px; font-size: 13px; max-width: 320px; animation: slideIn .2s ease; }
+  .toast.success { border-color: var(--success); color: var(--success); }
+  .toast.error { border-color: var(--error); color: var(--error); }
+  @keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* ── Image specific ── */
+  #img-preview-wrap { position: relative; max-width: 100%; max-height: calc(100vh - 160px); }
+  #img-preview-wrap img { max-width: 100%; max-height: calc(100vh - 160px); display: block; }
+  .img-info { font-size: 12px; color: var(--muted); text-align: center; margin-top: 8px; }
+
+  /* ── Audio specific ── */
+  #audio-waveform { width: 100%; border-radius: var(--radius); overflow: hidden; background: var(--surface2); border: 1px solid var(--border); }
+  .audio-controls { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .play-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); border: none; color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .play-btn:hover { background: var(--accent2); }
+  .time-display { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .region-info { font-size: 12px; color: var(--accent2); background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
+
+  /* ── Video specific ── */
+  #video-wrap { position: relative; width: 100%; max-width: 640px; background: #000; border-radius: var(--radius); overflow: hidden; }
+  #video-el { width: 100%; display: block; }
+  #crop-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: crosshair; display: none; }
+  #crop-canvas.active { display: block; }
+  .video-timeline { width: 100%; margin-top: 10px; }
+  .trim-sliders { position: relative; height: 32px; margin-top: 6px; }
+  .trim-track { position: absolute; top: 50%; left: 0; right: 0; height: 4px; background: var(--border); border-radius: 2px; transform: translateY(-50%); }
+  .trim-range { position: absolute; top: 50%; height: 4px; background: var(--accent); border-radius: 2px; transform: translateY(-50%); pointer-events: none; }
+  .trim-sliders input[type=range] { position: absolute; width: 100%; top: 50%; transform: translateY(-50%); pointer-events: none; -webkit-appearance: none; background: transparent; }
+  .trim-sliders input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent2); pointer-events: auto; cursor: pointer; }
+  .trim-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .url-row { display: flex; gap: 6px; }
+  .url-row input { flex: 1; }
+  #formats-list { display: flex; flex-direction: column; gap: 4px; }
+  .fmt-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12px; color: var(--text); cursor: pointer; text-align: left; transition: all .15s; }
+  .fmt-btn:hover, .fmt-btn.selected { border-color: var(--accent); color: var(--accent2); }
+  .fmt-label { font-weight: 600; }
+  .fmt-meta { color: var(--muted); }
+  .crop-ratio-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ratio-btn { font-size: 11px; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface2); color: var(--muted); cursor: pointer; }
+  .ratio-btn.active { border-color: var(--accent); color: var(--accent2); }
+
+  /* ── Divider ── */
+  hr { border: none; border-top: 1px solid var(--border); margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>MediaKit</h1>
+  <nav>
+    <button class="active" onclick="switchTab('image')">Image</button>
+    <button onclick="switchTab('audio')">Audio</button>
+    <button onclick="switchTab('video')">Video</button>
+  </nav>
+</header>
+
+<!-- ════════════════════════ IMAGE TAB ════════════════════════ -->
+<div id="tab-image" class="tab active">
+  <div class="panel-left" id="img-left">
+    <div class="drop-zone" id="img-drop" onclick="document.getElementById('img-input').click()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+      <p>Glisser une image ici</p>
+      <small>PNG, JPG, WEBP, BMP, GIF</small>
+    </div>
+    <input type="file" id="img-input" accept="image/*" style="display:none">
+    <div id="img-preview-wrap" style="display:none">
+      <img id="img-el">
+      <p class="img-info" id="img-info"></p>
+    </div>
+  </div>
+
+  <div class="panel-right">
+    <div class="section-title">Recadrage</div>
+    <div class="btn-group">
+      <button class="btn btn-secondary btn-sm" onclick="imgSetRatio('free')">Libre</button>
+      <button class="btn btn-secondary btn-sm" onclick="imgSetRatio(1)">1:1</button>
+      <button class="btn btn-secondary btn-sm" onclick="imgSetRatio(16/9)">16:9</button>
+      <button class="btn btn-secondary btn-sm" onclick="imgSetRatio(9/16)">9:16</button>
+    </div>
+    <button class="btn btn-secondary btn-sm" onclick="imgResetCrop()">Annuler le crop</button>
+
+    <hr>
+    <div class="section-title">Redimensionner</div>
+    <div class="section"><label>Largeur (px)</label>
+      <div class="row">
+        <input type="number" id="img-w" placeholder="auto" min="1">
+        <button class="lock-btn on" id="img-lock" onclick="toggleImgLock()" title="Verrouiller ratio">🔗</button>
+        <input type="number" id="img-h" placeholder="auto" min="1">
+      </div>
+    </div>
+
+    <hr>
+    <div class="section-title">Rotation / Flip</div>
+    <div class="btn-group">
+      <button class="btn btn-secondary btn-sm" onclick="imgRotate(90)">↻ 90°</button>
+      <button class="btn btn-secondary btn-sm" onclick="imgRotate(270)">↺ 90°</button>
+      <button class="btn btn-secondary btn-sm" onclick="imgRotate(180)">180°</button>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-secondary btn-sm" onclick="imgFlip('h')">⇄ Flip H</button>
+      <button class="btn btn-secondary btn-sm" onclick="imgFlip('v')">⇅ Flip V</button>
+    </div>
+
+    <hr>
+    <div class="section-title">Export</div>
+    <div class="section"><label>Format</label>
+      <select id="img-fmt">
+        <option value="png">PNG</option>
+        <option value="jpg">JPG</option>
+        <option value="webp">WEBP</option>
+        <option value="bmp">BMP</option>
+      </select>
+    </div>
+    <div class="section" id="img-quality-row">
+      <label>Qualité JPG/WEBP : <span id="img-q-val">90</span></label>
+      <input type="range" id="img-quality" min="10" max="100" value="90" oninput="document.getElementById('img-q-val').textContent=this.value">
+    </div>
+    <div class="progress-bar" id="img-progress"><div class="progress-bar-fill"></div></div>
+    <button class="btn btn-primary" id="img-export-btn" onclick="imgExport()" disabled>Exporter</button>
+  </div>
+</div>
+
+<!-- ════════════════════════ AUDIO TAB ════════════════════════ -->
+<div id="tab-audio" class="tab">
+  <div class="panel-left" style="justify-content:flex-start; padding-top:32px;">
+    <div class="drop-zone" id="audio-drop" onclick="document.getElementById('audio-input').click()" style="max-width:700px; width:100%">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <p>Glisser un fichier audio ou vidéo ici</p>
+      <small>MP3, WAV, FLAC, AAC, OGG, M4A — ou une vidéo pour extraire l'audio</small>
+    </div>
+    <input type="file" id="audio-input" accept="audio/*,video/*" style="display:none">
+
+    <div id="audio-player-wrap" style="width:100%; max-width:700px; display:none; margin-top:16px;">
+      <div id="audio-waveform"></div>
+      <div class="audio-controls">
+        <button class="play-btn" id="audio-play-btn" onclick="audioTogglePlay()">▶</button>
+        <span class="time-display" id="audio-time">0:00 / 0:00</span>
+        <button class="btn btn-secondary btn-sm" onclick="audioPlaySelection()" style="width:auto" id="audio-play-sel-btn" disabled>▶ Sélection</button>
+        <button class="btn btn-secondary btn-sm" onclick="audioClearRegion()" style="width:auto">✕ Région</button>
+      </div>
+      <div class="region-info" id="audio-region-info" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="panel-right">
+    <div class="section-title">Fichier</div>
+    <div id="audio-file-info" style="font-size:12px; color:var(--muted)">Aucun fichier</div>
+    <button class="btn btn-secondary btn-sm" onclick="document.getElementById('audio-input').click()">Changer de fichier</button>
+
+    <hr>
+    <div class="section-title">Extraction (si vidéo)</div>
+    <div class="section"><label>Format audio extrait</label>
+      <select id="audio-extract-fmt"><option value="wav">WAV</option><option value="mp3">MP3</option><option value="flac">FLAC</option></select>
+    </div>
+    <button class="btn btn-secondary btn-sm" id="audio-extract-btn" onclick="audioExtract()" disabled>Extraire l'audio de la vidéo</button>
+
+    <hr>
+    <div class="section-title">Trim & Export</div>
+    <div class="section" style="background:var(--surface2); border-radius:var(--radius); padding:10px; border:1px solid var(--border);">
+      <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">Dessiner une région sur la waveform pour sélectionner</div>
+      <div class="row">
+        <div><label>Début (s)</label><input type="number" id="audio-trim-start" value="0" min="0" step="0.1"></div>
+        <div><label>Fin (s)</label><input type="number" id="audio-trim-end" value="0" min="0" step="0.1"></div>
+      </div>
+    </div>
+    <div class="section"><label>Format export</label>
+      <select id="audio-out-fmt">
+        <option value="">Même format</option>
+        <option value="mp3">MP3</option>
+        <option value="wav">WAV</option>
+        <option value="flac">FLAC</option>
+        <option value="aac">AAC</option>
+        <option value="ogg">OGG</option>
+      </select>
+    </div>
+    <div class="section"><label>Bitrate (MP3/AAC)</label>
+      <select id="audio-bitrate"><option value="128k">128 kbps</option><option value="192k" selected>192 kbps</option><option value="320k">320 kbps</option></select>
+    </div>
+    <div class="section">
+      <label>Volume : <span id="audio-gain-val">0</span> dB</label>
+      <input type="range" id="audio-gain" min="-20" max="20" value="0" step="1" oninput="document.getElementById('audio-gain-val').textContent=this.value">
+    </div>
+    <div class="progress-bar" id="audio-progress"><div class="progress-bar-fill"></div></div>
+    <button class="btn btn-primary" id="audio-export-btn" onclick="audioExport()" disabled>Exporter</button>
+  </div>
+</div>
+
+<!-- ════════════════════════ VIDEO TAB ════════════════════════ -->
+<div id="tab-video" class="tab">
+  <div class="panel-left" style="justify-content:flex-start; padding-top:24px;">
+    <div class="drop-zone" id="video-drop" onclick="document.getElementById('video-input').click()" style="max-width:640px; width:100%">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      <p>Glisser une vidéo ici</p>
+      <small>MP4, MKV, MOV, WebM, AVI</small>
+    </div>
+    <input type="file" id="video-input" accept="video/*" style="display:none">
+
+    <div id="video-player-wrap" style="width:100%; max-width:640px; display:none; margin-top:16px;">
+      <div id="video-wrap">
+        <video id="video-el" controls preload="metadata" style="width:100%; display:block; max-height:360px; background:#000;"></video>
+        <canvas id="crop-canvas"></canvas>
+      </div>
+      <div class="video-timeline">
+        <div class="trim-sliders">
+          <div class="trim-track"></div>
+          <div class="trim-range" id="trim-range"></div>
+          <input type="range" id="trim-start-slider" min="0" max="100" value="0" step="0.1" oninput="onTrimSlider()">
+          <input type="range" id="trim-end-slider" min="0" max="100" value="100" step="0.1" oninput="onTrimSlider()">
+        </div>
+        <div class="trim-times">
+          <span id="trim-start-label">0:00</span>
+          <span style="color:var(--accent2); font-size:11px;" id="trim-duration-label"></span>
+          <span id="trim-end-label">0:00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-right">
+    <div class="section-title">Import URL (yt-dlp)</div>
+    <div class="url-row">
+      <input type="text" id="video-url" placeholder="URL YouTube / TikTok...">
+      <button class="btn btn-secondary btn-sm" onclick="videoFetchFormats()" style="width:auto; white-space:nowrap">Analyser</button>
+    </div>
+    <div id="formats-list" style="display:none"></div>
+    <button class="btn btn-secondary btn-sm" id="video-dl-btn" onclick="videoDownload()" disabled style="display:none">Télécharger</button>
+    <div class="progress-bar" id="video-dl-progress"><div class="progress-bar-fill"></div></div>
+
+    <button class="btn btn-secondary btn-sm" onclick="document.getElementById('video-input').click()">Ouvrir fichier local</button>
+
+    <hr>
+    <div id="video-file-info" style="font-size:12px; color:var(--muted)">Aucun fichier</div>
+
+    <hr>
+    <div class="section-title">Crop interactif</div>
+    <div class="crop-ratio-btns">
+      <button class="ratio-btn active" onclick="setCropRatio('free')">Libre</button>
+      <button class="ratio-btn" onclick="setCropRatio('9:16')">9:16</button>
+      <button class="ratio-btn" onclick="setCropRatio('16:9')">16:9</button>
+      <button class="ratio-btn" onclick="setCropRatio('1:1')">1:1</button>
+      <button class="ratio-btn" onclick="setCropRatio('4:5')">4:5</button>
+    </div>
+    <div class="btn-group" style="margin-top:4px">
+      <button class="btn btn-secondary btn-sm" onclick="toggleCrop()">Activer crop</button>
+      <button class="btn btn-secondary btn-sm" onclick="clearCrop()">Annuler</button>
+    </div>
+    <div id="crop-info" style="font-size:11px; color:var(--accent2); display:none"></div>
+
+    <hr>
+    <div class="section-title">Redimensionner</div>
+    <div class="row">
+      <div><label style="font-size:11px; color:var(--muted)">Largeur</label><input type="number" id="vid-scale-w" placeholder="auto" min="2"></div>
+      <div><label style="font-size:11px; color:var(--muted)">Hauteur</label><input type="number" id="vid-scale-h" placeholder="auto" min="2"></div>
+    </div>
+
+    <hr>
+    <div class="section-title">Export vidéo</div>
+    <div class="section"><label>Format</label>
+      <select id="vid-fmt"><option value="mp4">MP4</option><option value="webm">WebM</option><option value="mov">MOV</option><option value="gif">GIF</option></select>
+    </div>
+    <div class="section"><label>Qualité CRF (18=haute, 28=basse)</label>
+      <input type="number" id="vid-crf" value="23" min="10" max="51">
+    </div>
+    <div class="progress-bar" id="video-progress"><div class="progress-bar-fill"></div></div>
+    <button class="btn btn-primary" id="video-export-btn" onclick="videoExport()" disabled>Exporter vidéo</button>
+    <button class="btn btn-secondary" id="video-audio-btn" onclick="videoExtractAudio()" disabled>Extraire audio</button>
+    <div class="section"><label>Format audio extrait</label>
+      <select id="vid-audio-fmt"><option value="mp3">MP3</option><option value="wav">WAV</option><option value="flac">FLAC</option></select>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import WaveSurfer from 'https://cdn.jsdelivr.net/npm/wavesurfer.js@7/dist/wavesurfer.esm.js';
+import RegionsPlugin from 'https://cdn.jsdelivr.net/npm/wavesurfer.js@7/dist/plugins/regions.esm.js';
+
+// ══════════════════════════ UTILS ══════════════════════════
+
+function showToast(msg, type='success', duration=3500) {
+  const t = document.getElementById('toast');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  t.appendChild(el);
+  setTimeout(() => el.remove(), duration);
+}
+
+function fmtTime(s) {
+  s = Math.max(0, s);
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${sec.toString().padStart(2,'0')}`;
+}
+
+function setProgress(id, on) {
+  document.getElementById(id).classList.toggle('visible', on);
+}
+
+async function apiPost(endpoint, formData) {
+  const r = await fetch(endpoint, { method: 'POST', body: formData });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({ detail: r.statusText }));
+    throw new Error(err.detail || r.statusText);
+  }
+  return r.json();
+}
+
+function triggerDownload(out_id, filename) {
+  const a = document.createElement('a');
+  a.href = `/api/download/${out_id}`;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById(`tab-${name}`).classList.add('active');
+  document.querySelector(`nav button[onclick="switchTab('${name}')"]`).classList.add('active');
+}
+
+// ══════════════════════════ IMAGE ══════════════════════════
+
+let imgFile = null, imgFileId = null, imgExt = null;
+let imgCropper = null;
+let imgLocked = true;
+let imgRotateVal = 0, imgFlipH = false, imgFlipV = false;
+
+function setupImageDrop() {
+  const zone = document.getElementById('img-drop');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag'); loadImageFile(e.dataTransfer.files[0]); });
+  document.getElementById('img-input').addEventListener('change', e => loadImageFile(e.target.files[0]));
+  document.getElementById('img-w').addEventListener('input', onImgWChange);
+  document.getElementById('img-h').addEventListener('input', onImgHChange);
+  document.getElementById('img-fmt').addEventListener('change', () => {
+    const q = document.getElementById('img-quality-row');
+    q.style.display = ['jpg','webp'].includes(document.getElementById('img-fmt').value) ? '' : 'none';
+  });
+}
+
+async function loadImageFile(file) {
+  if (!file) return;
+  imgFile = file;
+  imgExt = '.' + file.name.split('.').pop().toLowerCase();
+  imgRotateVal = 0; imgFlipH = false; imgFlipV = false;
+
+  // Upload
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await apiPost('/api/upload', fd);
+    imgFileId = r.id;
+    document.getElementById('img-info').textContent = `${r.width} × ${r.height} px — ${file.name}`;
+  } catch(e) { showToast('Upload échoué: ' + e.message, 'error'); return; }
+
+  // Show preview
+  const wrap = document.getElementById('img-preview-wrap');
+  const el = document.getElementById('img-el');
+  document.getElementById('img-drop').style.display = 'none';
+  wrap.style.display = 'block';
+
+  if (imgCropper) { imgCropper.destroy(); imgCropper = null; }
+  el.src = URL.createObjectURL(file);
+  el.onload = () => {
+    imgCropper = new Cropper(el, { viewMode: 1, autoCropArea: 1, movable: false, zoomable: false, background: false });
+    document.getElementById('img-w').value = el.naturalWidth;
+    document.getElementById('img-h').value = el.naturalHeight;
+    document.getElementById('img-export-btn').disabled = false;
+  };
+}
+
+function imgSetRatio(r) {
+  if (!imgCropper) return;
+  imgCropper.setAspectRatio(r === 'free' ? NaN : r);
+}
+
+function imgResetCrop() {
+  if (!imgCropper) return;
+  imgCropper.clear();
+}
+
+function toggleImgLock() {
+  imgLocked = !imgLocked;
+  const btn = document.getElementById('img-lock');
+  btn.classList.toggle('on', imgLocked);
+  btn.textContent = imgLocked ? '🔗' : '🔓';
+}
+
+let imgNatW = 0, imgNatH = 0;
+function onImgWChange() {
+  if (!imgLocked) return;
+  const el = document.getElementById('img-el');
+  const w = parseInt(document.getElementById('img-w').value);
+  if (!w || !el.naturalWidth) return;
+  document.getElementById('img-h').value = Math.round(w * el.naturalHeight / el.naturalWidth);
+}
+function onImgHChange() {
+  if (!imgLocked) return;
+  const el = document.getElementById('img-el');
+  const h = parseInt(document.getElementById('img-h').value);
+  if (!h || !el.naturalHeight) return;
+  document.getElementById('img-w').value = Math.round(h * el.naturalWidth / el.naturalHeight);
+}
+
+function imgRotate(deg) {
+  if (!imgCropper) return;
+  imgCropper.rotate(deg - (deg > 180 ? 360 : 0) );
+  imgRotateVal = (imgRotateVal + deg) % 360;
+}
+
+function imgFlip(dir) {
+  if (!imgCropper) return;
+  if (dir === 'h') { imgCropper.scaleX(imgFlipH ? 1 : -1); imgFlipH = !imgFlipH; }
+  else             { imgCropper.scaleY(imgFlipV ? 1 : -1); imgFlipV = !imgFlipV; }
+}
+
+async function imgExport() {
+  if (!imgFileId) return;
+  setProgress('img-progress', true);
+  document.getElementById('img-export-btn').disabled = true;
+  try {
+    let crop = '';
+    if (imgCropper) {
+      const d = imgCropper.getData(true);
+      if (d.width > 0 && d.height > 0) crop = `${d.x},${d.y},${d.width},${d.height}`;
+    }
+    const fd = new FormData();
+    fd.append('file_id', imgFileId);
+    fd.append('src_ext', imgExt);
+    fd.append('out_format', document.getElementById('img-fmt').value);
+    fd.append('quality', document.getElementById('img-quality').value);
+    fd.append('crop', crop);
+    fd.append('resize_w', document.getElementById('img-w').value || '0');
+    fd.append('resize_h', document.getElementById('img-h').value || '0');
+    fd.append('rotate', imgRotateVal);
+    fd.append('flip_h', imgFlipH);
+    fd.append('flip_v', imgFlipV);
+    const r = await apiPost('/api/image/process', fd);
+    triggerDownload(r.out_id, r.filename);
+    showToast(`Image exportée — ${r.width}×${r.height}px`);
+  } catch(e) { showToast('Erreur: ' + e.message, 'error'); }
+  setProgress('img-progress', false);
+  document.getElementById('img-export-btn').disabled = false;
+}
+
+// ══════════════════════════ AUDIO ══════════════════════════
+
+let wavesurfer = null, wsRegions = null;
+let audioFileId = null, audioExt = null, audioIsVideo = false;
+let audioRegionStart = null, audioRegionEnd = null;
+
+const VIDEO_EXTS = new Set(['.mp4','.mkv','.mov','.webm','.avi','.ts','.m4v']);
+const AUDIO_EXTS = new Set(['.mp3','.wav','.flac','.aac','.ogg','.m4a','.opus']);
+
+function setupAudioDrop() {
+  const zone = document.getElementById('audio-drop');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag'); loadAudioFile(e.dataTransfer.files[0]); });
+  document.getElementById('audio-input').addEventListener('change', e => loadAudioFile(e.target.files[0]));
+}
+
+async function loadAudioFile(file) {
+  if (!file) return;
+  audioExt = '.' + file.name.split('.').pop().toLowerCase();
+  audioIsVideo = VIDEO_EXTS.has(audioExt);
+
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await apiPost('/api/upload', fd);
+    audioFileId = r.id;
+    document.getElementById('audio-file-info').textContent = `${file.name} — ${fmtTime(r.duration || 0)}`;
+  } catch(e) { showToast('Upload échoué: ' + e.message, 'error'); return; }
+
+  document.getElementById('audio-extract-btn').disabled = !audioIsVideo;
+  document.getElementById('audio-export-btn').disabled = false;
+  document.getElementById('audio-drop').style.display = 'none';
+  document.getElementById('audio-player-wrap').style.display = 'block';
+
+  if (wavesurfer) { wavesurfer.destroy(); wavesurfer = null; wsRegions = null; }
+
+  wsRegions = RegionsPlugin.create();
+  wavesurfer = WaveSurfer.create({
+    container: '#audio-waveform',
+    waveColor: '#7c5cbf88',
+    progressColor: '#9b7de0',
+    cursorColor: '#fff',
+    height: 100,
+    plugins: [wsRegions],
+  });
+
+  const url = audioIsVideo ? `/api/preview/${audioFileId}` : URL.createObjectURL(file);
+  wavesurfer.load(url);
+
+  wavesurfer.on('timeupdate', t => {
+    const dur = wavesurfer.getDuration();
+    document.getElementById('audio-time').textContent = `${fmtTime(t)} / ${fmtTime(dur)}`;
+  });
+  wavesurfer.on('finish', () => document.getElementById('audio-play-btn').textContent = '▶');
+  wavesurfer.on('play', () => document.getElementById('audio-play-btn').textContent = '⏸');
+  wavesurfer.on('pause', () => document.getElementById('audio-play-btn').textContent = '▶');
+
+  wsRegions.enableDragSelection({ color: 'rgba(124,92,191,0.25)' });
+  wsRegions.on('region-created', r => {
+    // Only one region
+    wsRegions.getRegions().forEach(old => { if (old.id !== r.id) old.remove(); });
+    updateAudioRegion(r);
+  });
+  wsRegions.on('region-updated', r => updateAudioRegion(r));
+}
+
+function updateAudioRegion(r) {
+  audioRegionStart = r.start;
+  audioRegionEnd = r.end;
+  document.getElementById('audio-trim-start').value = r.start.toFixed(2);
+  document.getElementById('audio-trim-end').value = r.end.toFixed(2);
+  document.getElementById('audio-region-info').style.display = 'block';
+  document.getElementById('audio-region-info').textContent = `Sélection : ${fmtTime(r.start)} → ${fmtTime(r.end)} (${fmtTime(r.end - r.start)})`;
+  document.getElementById('audio-play-sel-btn').disabled = false;
+}
+
+function audioTogglePlay() {
+  if (wavesurfer) wavesurfer.playPause();
+}
+
+function audioPlaySelection() {
+  if (!wavesurfer || audioRegionStart === null) return;
+  wavesurfer.play(audioRegionStart, audioRegionEnd);
+}
+
+function audioClearRegion() {
+  if (wsRegions) wsRegions.clearRegions();
+  audioRegionStart = null; audioRegionEnd = null;
+  document.getElementById('audio-region-info').style.display = 'none';
+  document.getElementById('audio-play-sel-btn').disabled = true;
+  document.getElementById('audio-trim-start').value = 0;
+  document.getElementById('audio-trim-end').value = 0;
+}
+
+async function audioExtract() {
+  if (!audioFileId || !audioIsVideo) return;
+  setProgress('audio-progress', true);
+  try {
+    const fd = new FormData();
+    fd.append('file_id', audioFileId);
+    fd.append('src_ext', audioExt);
+    fd.append('out_format', document.getElementById('audio-extract-fmt').value);
+    const r = await apiPost('/api/audio/extract', fd);
+    triggerDownload(r.out_id, r.filename);
+    showToast(`Audio extrait — ${fmtTime(r.duration)}`);
+  } catch(e) { showToast('Erreur: ' + e.message, 'error'); }
+  setProgress('audio-progress', false);
+}
+
+async function audioExport() {
+  if (!audioFileId) return;
+  setProgress('audio-progress', true);
+  document.getElementById('audio-export-btn').disabled = true;
+  try {
+    const start = parseFloat(document.getElementById('audio-trim-start').value) || 0;
+    const end = parseFloat(document.getElementById('audio-trim-end').value) || 0;
+    const outFmt = document.getElementById('audio-out-fmt').value;
+    const bitrate = document.getElementById('audio-bitrate').value;
+    const gain = document.getElementById('audio-gain').value;
+    const hasRegion = end > start && end > 0;
+    const hasConvert = outFmt !== '' || parseFloat(gain) !== 0;
+
+    let fd = new FormData();
+    fd.append('file_id', audioFileId);
+    fd.append('src_ext', audioExt);
+    fd.append('out_format', outFmt || audioExt.replace('.',''));
+    fd.append('bitrate', bitrate);
+    fd.append('gain_db', gain);
+
+    let r;
+    if (hasRegion) {
+      const fd2 = new FormData();
+      fd2.append('file_id', audioFileId);
+      fd2.append('src_ext', audioExt);
+      fd2.append('start', start);
+      fd2.append('end', end);
+      fd2.append('out_format', outFmt || '');
+      r = await apiPost('/api/audio/trim', fd2);
+      if (parseFloat(gain) !== 0) {
+        const fd3 = new FormData();
+        // In a real workflow we'd chain, but for simplicity just convert after trim
+        fd3.append('file_id', r.out_id);
+        fd3.append('src_ext', '.' + r.filename.split('.').pop());
+        fd3.append('out_format', outFmt || r.filename.split('.').pop());
+        fd3.append('gain_db', gain);
+        fd3.append('bitrate', bitrate);
+        // Upload the trimmed output as a new source — use output path workaround
+        r = await apiPost('/api/audio/convert', fd3);
+      }
+    } else {
+      r = await apiPost('/api/audio/convert', fd);
+    }
+
+    triggerDownload(r.out_id, r.filename);
+    showToast(`Audio exporté — ${fmtTime(r.duration)}`);
+  } catch(e) { showToast('Erreur: ' + e.message, 'error'); }
+  setProgress('audio-progress', false);
+  document.getElementById('audio-export-btn').disabled = false;
+}
+
+// ══════════════════════════ VIDEO ══════════════════════════
+
+let videoFileId = null, videoExt = null;
+let videoDuration = 0;
+let cropActive = false, cropRatio = 'free';
+let cropData = null; // {x,y,w,h} in native video pixels
+let cropDrag = false, cropStart = null, cropCurrent = null;
+let selectedFormatId = null;
+
+function setupVideoDrop() {
+  const zone = document.getElementById('video-drop');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag'); loadVideoFile(e.dataTransfer.files[0]); });
+  document.getElementById('video-input').addEventListener('change', e => loadVideoFile(e.target.files[0]));
+  setupCropCanvas();
+}
+
+async function loadVideoFile(file) {
+  if (!file) return;
+  videoExt = '.' + file.name.split('.').pop().toLowerCase();
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await apiPost('/api/upload', fd);
+    videoFileId = r.id;
+    videoDuration = r.duration;
+    document.getElementById('video-file-info').textContent = `${file.name} — ${r.width}×${r.height} — ${fmtTime(r.duration)}`;
+    showVideoPlayer(`/api/preview/${r.id}`, r.duration);
+  } catch(e) { showToast('Upload échoué: ' + e.message, 'error'); }
+}
+
+function showVideoPlayer(src, duration) {
+  const vid = document.getElementById('video-el');
+  vid.src = src;
+  document.getElementById('video-drop').style.display = 'none';
+  document.getElementById('video-player-wrap').style.display = 'block';
+  videoDuration = duration;
+  const endSlider = document.getElementById('trim-end-slider');
+  endSlider.value = 100;
+  document.getElementById('trim-start-slider').value = 0;
+  document.getElementById('trim-start-label').textContent = '0:00';
+  document.getElementById('trim-end-label').textContent = fmtTime(duration);
+  document.getElementById('trim-duration-label').textContent = fmtTime(duration);
+  updateTrimRange();
+  document.getElementById('video-export-btn').disabled = false;
+  document.getElementById('video-audio-btn').disabled = false;
+  cropData = null;
+  document.getElementById('crop-info').style.display = 'none';
+}
+
+function onTrimSlider() {
+  const s = document.getElementById('trim-start-slider');
+  const e = document.getElementById('trim-end-slider');
+  // Prevent overlap
+  if (parseFloat(s.value) >= parseFloat(e.value)) {
+    if (event.target === s) s.value = parseFloat(e.value) - 0.1;
+    else e.value = parseFloat(s.value) + 0.1;
+  }
+  const start = parseFloat(s.value) / 100 * videoDuration;
+  const end = parseFloat(e.value) / 100 * videoDuration;
+  document.getElementById('trim-start-label').textContent = fmtTime(start);
+  document.getElementById('trim-end-label').textContent = fmtTime(end);
+  document.getElementById('trim-duration-label').textContent = fmtTime(end - start);
+  updateTrimRange();
+  // Sync video player
+  const vid = document.getElementById('video-el');
+  if (vid && vid.readyState >= 1) {
+    if (event.target === s) {
+      // Left marker: seek to start, no autoplay
+      vid.pause();
+      vid.currentTime = start;
+    } else {
+      // Right marker: play 3s preview ending exactly at the cut
+      const previewFrom = Math.max(start, end - 3);
+      vid.currentTime = previewFrom;
+      vid.play();
+      // Remove any previous end-stopper
+      if (vid._trimStop) vid.removeEventListener('timeupdate', vid._trimStop);
+      vid._trimStop = function() {
+        if (vid.currentTime >= end) {
+          vid.pause();
+          vid.currentTime = end;
+          vid.removeEventListener('timeupdate', vid._trimStop);
+          vid._trimStop = null;
+        }
+      };
+      vid.addEventListener('timeupdate', vid._trimStop);
+    }
+  }
+}
+
+function updateTrimRange() {
+  const s = parseFloat(document.getElementById('trim-start-slider').value);
+  const e = parseFloat(document.getElementById('trim-end-slider').value);
+  const range = document.getElementById('trim-range');
+  range.style.left = s + '%';
+  range.style.width = (e - s) + '%';
+}
+
+// ── Crop canvas ───────────────────────────────────────────
+
+function setupCropCanvas() {
+  const canvas = document.getElementById('crop-canvas');
+  canvas.addEventListener('mousedown', e => {
+    if (!cropActive) return;
+    cropDrag = true;
+    cropStart = getCanvasPos(e);
+    cropCurrent = { ...cropStart, w: 0, h: 0 };
+  });
+  canvas.addEventListener('mousemove', e => {
+    if (!cropDrag) return;
+    const pos = getCanvasPos(e);
+    let w = pos.x - cropStart.x;
+    let h = pos.y - cropStart.y;
+    if (cropRatio !== 'free') {
+      const [rw, rh] = cropRatio.split(':').map(Number);
+      h = Math.abs(w) * rh / rw * Math.sign(h || 1);
+    }
+    cropCurrent = { x: cropStart.x, y: cropStart.y, w, h };
+    drawCropOverlay();
+  });
+  canvas.addEventListener('mouseup', e => {
+    if (!cropDrag) return;
+    cropDrag = false;
+    finalizeCrop();
+  });
+}
+
+function getCanvasPos(e) {
+  const canvas = document.getElementById('crop-canvas');
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+function drawCropOverlay() {
+  const canvas = document.getElementById('crop-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!cropCurrent) return;
+  const { x, y, w, h } = cropCurrent;
+  // dim overlay
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const rx = w < 0 ? x + w : x;
+  const ry = h < 0 ? y + h : y;
+  const rw = Math.abs(w);
+  const rh = Math.abs(h);
+  ctx.clearRect(rx, ry, rw, rh);
+  ctx.strokeStyle = '#9b7de0';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(rx, ry, rw, rh);
+  // rule of thirds
+  ctx.strokeStyle = 'rgba(155,125,224,0.4)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 3; i++) {
+    ctx.beginPath(); ctx.moveTo(rx + rw * i / 3, ry); ctx.lineTo(rx + rw * i / 3, ry + rh); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rx, ry + rh * i / 3); ctx.lineTo(rx + rw, ry + rh * i / 3); ctx.stroke();
+  }
+}
+
+function finalizeCrop() {
+  if (!cropCurrent) return;
+  const canvas = document.getElementById('crop-canvas');
+  const vid = document.getElementById('video-el');
+  const scaleX = vid.videoWidth / canvas.offsetWidth;
+  const scaleY = vid.videoHeight / canvas.offsetHeight;
+  let { x, y, w, h } = cropCurrent;
+  if (w < 0) { x += w; w = -w; }
+  if (h < 0) { y += h; h = -h; }
+  cropData = {
+    x: Math.round(x * scaleX),
+    y: Math.round(y * scaleY),
+    w: Math.round(w * scaleX),
+    h: Math.round(h * scaleY),
+  };
+  const info = document.getElementById('crop-info');
+  info.style.display = 'block';
+  info.textContent = `Crop: ${cropData.x},${cropData.y} — ${cropData.w}×${cropData.h}px`;
+}
+
+function toggleCrop() {
+  cropActive = !cropActive;
+  const canvas = document.getElementById('crop-canvas');
+  canvas.classList.toggle('active', cropActive);
+  if (!cropActive) clearCrop();
+}
+
+function clearCrop() {
+  cropData = null; cropCurrent = null;
+  const canvas = document.getElementById('crop-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  document.getElementById('crop-info').style.display = 'none';
+}
+
+function setCropRatio(r) {
+  cropRatio = r;
+  document.querySelectorAll('.ratio-btn').forEach(b => b.classList.toggle('active', b.textContent === r || (r === 'free' && b.textContent === 'Libre')));
+}
+
+// ── yt-dlp ────────────────────────────────────────────────
+
+async function videoFetchFormats() {
+  const url = document.getElementById('video-url').value.trim();
+  if (!url) return;
+  setProgress('video-dl-progress', true);
+  const list = document.getElementById('formats-list');
+  list.style.display = 'block';
+  list.innerHTML = '<div style="color:var(--muted);font-size:12px">Analyse en cours...</div>';
+  try {
+    const fd = new FormData(); fd.append('url', url);
+    const r = await apiPost('/api/video/formats', fd);
+    list.innerHTML = '';
+    const relevant = r.formats.filter(f => f.has_video || f.has_audio).slice(0, 12);
+    relevant.forEach(f => {
+      const btn = document.createElement('button');
+      btn.className = 'fmt-btn';
+      btn.innerHTML = `<span class="fmt-label">${f.label}</span> <span class="fmt-meta">.${f.ext} ${f.has_video && f.has_audio ? '📹+🔊' : f.has_video ? '📹' : '🔊'} ${f.filesize ? '~' + Math.round(f.filesize/1024/1024) + 'MB' : ''}</span>`;
+      btn.onclick = () => {
+        document.querySelectorAll('.fmt-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedFormatId = f.id;
+        document.getElementById('video-dl-btn').disabled = false;
+        document.getElementById('video-dl-btn').style.display = '';
+      };
+      list.appendChild(btn);
+    });
+    if (r.title) showToast(`Titre : ${r.title.substring(0,60)}`);
+  } catch(e) { showToast('Erreur yt-dlp: ' + e.message, 'error'); list.innerHTML = ''; }
+  setProgress('video-dl-progress', false);
+}
+
+async function videoDownload() {
+  const url = document.getElementById('video-url').value.trim();
+  if (!url || !selectedFormatId) return;
+  setProgress('video-dl-progress', true);
+  document.getElementById('video-dl-btn').disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append('url', url);
+    fd.append('format_id', selectedFormatId + '+bestaudio/bestvideo+bestaudio/best');
+    const r = await apiPost('/api/video/download', fd);
+    videoFileId = r.id;
+    videoExt = r.ext;
+    videoDuration = r.duration;
+    document.getElementById('video-file-info').textContent = `(téléchargé) ${r.filename} — ${r.width}×${r.height} — ${fmtTime(r.duration)}`;
+    showVideoPlayer(`/api/preview/${r.id}`, r.duration);
+    showToast('Téléchargement terminé !');
+  } catch(e) { showToast('Erreur téléchargement: ' + e.message, 'error'); }
+  setProgress('video-dl-progress', false);
+  document.getElementById('video-dl-btn').disabled = false;
+}
+
+async function videoExport() {
+  if (!videoFileId) return;
+  setProgress('video-progress', true);
+  document.getElementById('video-export-btn').disabled = true;
+  try {
+    const trimStart = parseFloat(document.getElementById('trim-start-slider').value) / 100 * videoDuration;
+    const trimEnd = parseFloat(document.getElementById('trim-end-slider').value) / 100 * videoDuration;
+    const fd = new FormData();
+    fd.append('file_id', videoFileId);
+    fd.append('src_ext', videoExt || '.mp4');
+    fd.append('out_format', document.getElementById('vid-fmt').value);
+    fd.append('trim_start', trimStart > 0.1 ? trimStart : 0);
+    fd.append('trim_end', trimEnd < videoDuration - 0.1 ? trimEnd : -1);
+    if (cropData) fd.append('crop', `${cropData.x},${cropData.y},${cropData.w},${cropData.h}`);
+    fd.append('scale_w', document.getElementById('vid-scale-w').value || '0');
+    fd.append('scale_h', document.getElementById('vid-scale-h').value || '0');
+    fd.append('crf', document.getElementById('vid-crf').value);
+    const r = await apiPost('/api/video/process', fd);
+    triggerDownload(r.out_id, r.filename);
+    showToast(`Vidéo exportée — ${r.width}×${r.height} — ${fmtTime(r.duration)}`);
+  } catch(e) { showToast('Erreur: ' + e.message, 'error'); }
+  setProgress('video-progress', false);
+  document.getElementById('video-export-btn').disabled = false;
+}
+
+async function videoExtractAudio() {
+  if (!videoFileId) return;
+  setProgress('video-progress', true);
+  document.getElementById('video-audio-btn').disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append('file_id', videoFileId);
+    fd.append('src_ext', videoExt || '.mp4');
+    fd.append('out_format', document.getElementById('vid-audio-fmt').value);
+    fd.append('bitrate', '192k');
+    const r = await apiPost('/api/video/extract-audio', fd);
+    triggerDownload(r.out_id, r.filename);
+    showToast(`Audio extrait — ${fmtTime(r.duration)}`);
+  } catch(e) { showToast('Erreur: ' + e.message, 'error'); }
+  setProgress('video-progress', false);
+  document.getElementById('video-audio-btn').disabled = false;
+}
+
+// ══════════════════════════ INIT ══════════════════════════
+setupImageDrop();
+setupAudioDrop();
+setupVideoDrop();
+
+// Expose functions called from inline HTML onclick attributes
+// (required because <script type="module"> has its own scope)
+Object.assign(window, {
+  switchTab,
+  // image
+  imgSetRatio, imgResetCrop, toggleImgLock, imgRotate, imgFlip, imgExport,
+  // audio
+  audioTogglePlay, audioPlaySelection, audioClearRegion, audioExtract, audioExport,
+  // video
+  onTrimSlider, toggleCrop, clearCrop, setCropRatio,
+  videoFetchFormats, videoDownload, videoExport, videoExtractAudio,
+});
+</script>
+</body>
+</html>
